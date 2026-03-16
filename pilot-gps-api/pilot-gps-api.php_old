@@ -1,0 +1,124 @@
+<?php
+/*
+Plugin Name: Pilot GPS API
+Description: Получение данных из Pilot GPS API и вывод таблицы
+Version: 1.0
+*/
+
+if(!defined('ABSPATH')) exit;
+
+class PilotGPS_API {
+
+    private $login = 'demo';
+    private $password = 'demo';
+    private $imei = '863719065151236_2';
+
+    public function __construct() {
+        register_activation_hook(__FILE__, [$this,'create_table']);
+        register_activation_hook(__FILE__, [$this,'schedule_cron']);
+
+        add_action('pilotgps_cron', [$this,'fetch_data']);
+        add_shortcode('pilotgps_table', [$this,'show_table']);
+        add_action('init', [$this,'test_endpoint']);
+
+        add_action('init', [$this, 'fetch_data']);
+    }
+
+    private function table_name() {
+        global $wpdb;
+        return $wpdb->prefix.'pilot_gps_data';
+    }
+
+    public function create_table() {
+        global $wpdb;
+        $table = $this->table_name();
+        $charset = $wpdb->get_charset_collate();
+
+        $sql = "CREATE TABLE $table (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            total_run FLOAT,
+            motorhours FLOAT,
+            fuel FLOAT,
+            timestamp INT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        ) $charset;";
+
+        require_once(ABSPATH.'wp-admin/includes/upgrade.php');
+        dbDelta($sql);
+    }
+
+    public function schedule_cron() {
+        if(!wp_next_scheduled('pilotgps_cron')) {
+            wp_schedule_event(time(),'hourly','pilotgps_cron');
+        }
+    }
+
+    private function api_request() {
+        $timestamp = time();
+        $url = "https://pilot-gps.com/api/api.php?cmd=istatus&unixtimestamp=$timestamp&imei=".$this->imei."&node=1";
+
+        $response = wp_remote_get($url, [
+            'timeout'=>20,
+            'headers'=>[
+                'Authorization'=>'Basic '.base64_encode($this->login.':'.$this->password)
+            ]
+        ]);
+
+        if(is_wp_error($response)){
+            error_log('PilotGPS API error: '.$response->get_error_message());
+            return false;
+        }
+
+        $body = wp_remote_retrieve_body($response);
+        return json_decode($body,true);
+    }
+
+    public function fetch_data() {
+        $data = $this->api_request();
+        if(!$data || $data['code']!=0){
+            error_log('PilotGPS API returned error: '.json_encode($data));
+            return;
+        }
+
+        global $wpdb;
+        $wpdb->insert($this->table_name(), [
+            'total_run'=>$data['total_run'] ?? 0,
+            'motorhours'=>$data['motorhours'] ?? 0,
+            'fuel'=>$data['fuel'] ?? 0,
+            'timestamp'=>$data['unixtimestamp'] ?? time()
+        ]);
+    }
+
+    public function show_table() {
+        global $wpdb;
+        $rows = $wpdb->get_results("SELECT * FROM ".$this->table_name()." ORDER BY id DESC LIMIT 50");
+
+        ob_start();
+        echo '<table style="width:100%;border-collapse:collapse;border:1px solid #ccc">';
+        echo '<tr><th>ID</th><th>Пробег</th><th>Моточасы</th><th>Топливо</th><th>Время</th></tr>';
+
+        foreach($rows as $row){
+            echo '<tr>';
+            echo '<td>'.$row->id.'</td>';
+            echo '<td>'.$row->total_run.'</td>';
+            echo '<td>'.$row->motorhours.'</td>';
+            echo '<td>'.$row->fuel.'</td>';
+            echo '<td>'.date('Y-m-d H:i',$row->timestamp).'</td>';
+            echo '</tr>';
+        }
+
+        echo '</table>';
+        return ob_get_clean();
+    }
+
+    public function test_endpoint() {
+        if(!isset($_GET['gps_test'])) return;
+        $data = $this->api_request();
+        echo "<pre>";
+        print_r($data);
+        echo "</pre>";
+        exit;
+    }
+}
+
+new PilotGPS_API();
