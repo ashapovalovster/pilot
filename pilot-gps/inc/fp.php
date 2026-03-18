@@ -69,7 +69,7 @@
             <a href="" class="slide__btn btn btn--primary">Contact us</a>
           </div>
           <div class="slide__img">
-            <button class="btn btn--youtube slide__action">
+            <button class="btn btn--youtube slide__action" data-video-url="https://vkvideo.ru/video_ext.php?oid=-163516037&id=456239079&hd=4">
               <svg class="icon icon-youtube-play slide__icon">
                 <use xlink:href="<?php echo get_template_directory_uri(); ?>/assets/img/sprite.svg#youtube-play"></use>
               </svg>

@@ -4,8 +4,19 @@ document.addEventListener('DOMContentLoaded', () => {
   const closeModal = document.querySelector('.closeModal');
   const slideAction = document.querySelector('.slide__action');
   const lang = document.querySelector('.lang');
+  const iframe = overlay.querySelector('iframe');
 
   function toggleModal() {
+    const targetElement = event.currentTarget;
+
+    if (targetElement === slideAction) {
+      const videoUrl = slideAction.getAttribute('data-video-url');
+
+      iframe.src = videoUrl;
+    } else {
+      iframe.src = '';
+    }
+
     overlay.classList.toggle('overlay--active');
   }
 
